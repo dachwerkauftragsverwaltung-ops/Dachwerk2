@@ -181,17 +181,19 @@ async function createAndSendPDF(){
   if(typeof window.html2canvas!=='function'||!window.jspdf?.jsPDF){
     alert('Die PDF-Komponenten konnten nicht geladen werden. Bitte Internetverbindung prüfen und erneut versuchen.');return;
   }
-  setButton('PDF wird vorbereitet …');
-  let d=collect(), t=$('pdfTemplate');
-  let pdfRestore=null;
+  const d=collect(), t=$('pdfTemplate');
+  if(!t){alert('Die PDF-Vorlage fehlt. Bitte Seite neu laden.');return}
+  let restore=null;
   try{
     const sheet=t.querySelector('.pdf-sheet');
+    if(!sheet)throw new Error('Die PDF-Berichtsvorlage wurde nicht gefunden.');
     const materialCount=(d.materials||[]).length, setupCount=(d.setup||[]).length;
     const employeeCount=(d.employees||[]).length, travelCount=(d.fahrtkosten||[]).length;
     const contentLength=String(d.arbeiten||'').length;
     sheet.classList.remove('pdf-dense','pdf-very-dense');
     if(materialCount+setupCount>=14 || contentLength>700 || employeeCount+travelCount+materialCount+setupCount>=25) sheet.classList.add('pdf-very-dense');
     else if(materialCount+setupCount>=8 || contentLength>350 || employeeCount+travelCount+materialCount+setupCount>=16) sheet.classList.add('pdf-dense');
+
     t.querySelector('[data-p="auftragsnr"]').textContent=d.auftragsnr||'';
     t.querySelector('[data-p="angebotsnr"]').textContent=d.angebotsnr||'';
     t.querySelector('[data-p="kunde"]').textContent=d.kunde||'';
@@ -202,126 +204,96 @@ async function createAndSendPDF(){
     const erows=d.employees||[];
     $('pdfEmployees').innerHTML=erows.length?erows.map(x=>'<tr><td>'+escPdf(fmtDate(x.date||d.datum))+'</td><td>'+escPdf(x.name||'')+'</td><td>'+escPdf(x.beg||'')+'</td><td>'+escPdf(x.end||'')+'</td><td>'+escPdf(x.pause||'')+'</td><td>'+escPdf(x.hours||'')+'</td></tr>').join(''):'<tr><td colspan="6" class="pdf-empty">Keine Mitarbeiterzeiten eingetragen.</td></tr>';
     $('pdfEmployeeSum').textContent=erows.reduce((a,x)=>a+(parseFloat(String(x.hours||'0').replace(',','.'))||0),0).toFixed(2).replace('.',',')+' h';
-    const travelRows=d.fahrtkosten||((d.fahrt?.kosten||d.fahrt?.km||d.fahrt?.hinweis)?[{datum:d.datum||'',betrag:d.fahrt?.kosten||'49.00'}]:[]);
+    const travelRows=d.fahrtkosten||[];
     $('pdfFahrtRows').innerHTML=travelRows.length?travelRows.map(x=>'<tr><td colspan="5">'+escPdf(fmtDate(x.datum))+'</td><td>'+escPdf(x.betrag!==''&&x.betrag!=null?Number(x.betrag).toFixed(2).replace('.',',')+' €':'')+'</td></tr>').join(''):'<tr><td colspan="6" class="pdf-empty">Keine Fahrtkosten eingetragen.</td></tr>';
     $('pdfFahrtSum').textContent=travelRows.reduce((a,x)=>a+(parseFloat(String(x.betrag||'0').replace(',','.'))||0),0).toFixed(2).replace('.',',')+' €';
-    $('pdfSetup').innerHTML=pdfRows((d.setup||[]).map(x=>{let m=setups.find(z=>z.id===x.id);return {name:m?.name||(x.qty?'Freitext':''),qty:x.qty,unit:x.unit}}),['name','qty','unit']);
-    $('pdfMaterial').innerHTML=pdfRows((d.materials||[]).map(x=>{let m=materials.find(z=>z.id===x.id);return {name:m?.name||(x.qty?'Freitext':''),qty:x.qty,unit:x.unit}}),['name','qty','unit']);
+    $('pdfSetup').innerHTML=pdfRows((d.setup||[]).map(x=>{const m=setups.find(z=>z.id===x.id);return {name:m?.name||(x.qty?'Freitext':''),qty:x.qty,unit:x.unit}}),['name','qty','unit']);
+    $('pdfMaterial').innerHTML=pdfRows((d.materials||[]).map(x=>{const m=materials.find(z=>z.id===x.id);return {name:m?.name||(x.qty?'Freitext':''),qty:x.qty,unit:x.unit}}),['name','qty','unit']);
     $('pdfOrt').textContent=$('signOrt').value||'';
     $('pdfDatum2').textContent=fmtDate($('signDatum').value||d.datum);
     $('pdfSigKunde').src=sigData('sigKunde')||'';
     $('pdfSigFirma').src=sigData('sigFirma')||'';
-    const pp=$('pdfPhotoPages'); pp.innerHTML='';
-    const pdfPhotos=d.photos||[];
+
+    // Photo pages are created as independent A4 pages. No cloned report/iframe is used.
+    const pp=$('pdfPhotoPages');pp.innerHTML='';
+    const pdfPhotos=Array.isArray(d.photos)?d.photos:[];
     for(let start=0;start<pdfPhotos.length;start+=4){
-      const page=document.createElement('div'); page.className='pdf-photo-page';
-      const pageNo=Math.floor(start/4)+1, pageCount=Math.ceil(pdfPhotos.length/4);
+      const page=document.createElement('div');page.className='pdf-photo-page';
+      const pageNo=Math.floor(start/4)+1,pageCount=Math.ceil(pdfPhotos.length/4);
       page.innerHTML='<div class="pdf-photo-head"><img src="dachwerk-logo.jpg"><div><b>DACHWERK – BAUSTELLENFOTOS</b><br>Auftragsnummer: '+escPdf(d.auftragsnr||'')+'</div><div class="pdf-photo-count">Seite '+pageNo+' / '+pageCount+'</div></div><div class="pdf-photo-grid"></div>';
       const grid=page.querySelector('.pdf-photo-grid');
       pdfPhotos.slice(start,start+4).forEach((ph,offset)=>{
-        const item=document.createElement('div'); item.className='pdf-photo-item';
-        const img=document.createElement('img'); img.src=ph.src; img.alt='';
-        const cap=document.createElement('div'); cap.className='pdf-photo-caption'; cap.textContent='Foto '+(start+offset+1);
-        item.append(img,cap); grid.appendChild(item);
-      }); pp.appendChild(page);
-    }
-    // Ensure every logo, signature and photo is decoded before rendering. A broken photo is reported instead of silently omitted.
-    const allImages=Array.from(t.querySelectorAll('img')).filter(img=>img.getAttribute('src'));
-    await Promise.all(allImages.map(img=>new Promise((resolve,reject)=>{
-      if(img.complete&&img.naturalWidth>0)return resolve();
-      const timer=setTimeout(()=>reject(new Error('Ein Bild konnte nicht rechtzeitig geladen werden: '+(img.alt||img.src.split('/').pop()))),15000);
-      img.addEventListener('load',()=>{clearTimeout(timer);resolve()},{once:true});
-      img.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('Ein Foto oder Logo konnte nicht geladen werden. Bitte Auftrag/Fotos prüfen.'))},{once:true});
-    })));
-
-    // Split long reports cleanly: keep the first page readable and move
-    // the complete setup/material blocks plus customer confirmation to a
-    // dedicated continuation page when the content becomes extensive.
-    const reportPages=[sheet];
-    const totalDetailRows=(d.materials||[]).length+(d.setup||[]).length;
-    const needsContinuation=totalDetailRows>=8 || String(d.arbeiten||'').length>650 || (d.employees||[]).length>=9 || (d.fahrtkosten||[]).length>=7;
-    if(needsContinuation){
-      const continuation=sheet.cloneNode(true);
-      continuation.classList.add('pdf-continuation');
-      continuation.querySelector('.pdf-title').innerHTML='DACHWERK<br><span>SERVICEBERICHT / FORTSETZUNG</span>';
-      continuation.querySelector('.pdf-info').remove();
-      continuation.querySelectorAll('.pdf-section').forEach(sec=>{
-        if(!sec.querySelector('.pdf-setup-table,.pdf-material-table,.pdf-confirm')) sec.remove();
+        const item=document.createElement('div');item.className='pdf-photo-item';
+        const img=document.createElement('img');img.src=ph.src||'';img.alt='Baustellenfoto '+(start+offset+1);
+        const cap=document.createElement('div');cap.className='pdf-photo-caption';cap.textContent='Foto '+(start+offset+1);
+        item.append(img,cap);grid.appendChild(item);
       });
-      continuation.querySelector('.pdf-footer').insertAdjacentHTML('beforebegin','<div class="pdf-continuation-label">Fortsetzung · Auftragsnummer '+escPdf(d.auftragsnr||'')+'</div>');
-      sheet.querySelector('.pdf-section:has(.pdf-setup-table)')?.remove();
-      sheet.querySelector('.pdf-section:has(.pdf-material-table)')?.remove();
-      sheet.querySelector('.pdf-confirm')?.remove();
-      reportPages.push(continuation);
+      pp.appendChild(page);
     }
 
-    // Render report page(s) followed by photo pages. The PDF is rebuilt
-    // at progressively lower quality until it is <= 2 MB.
-    // Keep the photo pages OUTSIDE the report sheet. Otherwise html2canvas
-    // captures the nested photo header at the bottom of page 1 as well.
-    const photoPagesParent=pp.parentNode, photoPagesNext=pp.nextSibling;
+    const photoPagesParent=pp.parentNode,photoPagesNext=pp.nextSibling;
     t.appendChild(pp);
-    const photoPages=Array.from(pp.querySelectorAll('.pdf-photo-page'));
-    const pages=[...reportPages,...photoPages];
+    const pages=[sheet,...Array.from(pp.querySelectorAll('.pdf-photo-page'))];
     const original={display:t.style.display,position:t.style.position,left:t.style.left,top:t.style.top,width:t.style.width,zIndex:t.style.zIndex,background:t.style.background};
     const parent=t.parentNode,next=t.nextSibling;
-    pdfRestore=()=>{if(photoPagesParent){if(photoPagesNext&&photoPagesNext.parentNode===photoPagesParent)photoPagesParent.insertBefore(pp,photoPagesNext);else photoPagesParent.appendChild(pp)}Object.assign(t.style,original);t.setAttribute('aria-hidden','true');pages.forEach(el=>{['display','boxSizing','width','minWidth','maxWidth','height','minHeight','maxHeight','margin','overflow','background'].forEach(k=>el.style[k]='')});if(parent&&t.parentNode!==parent){if(next&&next.parentNode===parent)parent.insertBefore(t,next);else parent.appendChild(t)}};
+    restore=()=>{
+      if(photoPagesParent){if(photoPagesNext&&photoPagesNext.parentNode===photoPagesParent)photoPagesParent.insertBefore(pp,photoPagesNext);else photoPagesParent.appendChild(pp)}
+      Object.assign(t.style,original);t.setAttribute('aria-hidden','true');
+      pages.forEach(el=>['display','boxSizing','width','minWidth','maxWidth','height','minHeight','maxHeight','margin','overflow','background'].forEach(k=>el.style[k]=''));
+      if(parent&&t.parentNode!==parent){if(next&&next.parentNode===parent)parent.insertBefore(t,next);else parent.appendChild(t)}
+    };
     Object.assign(t.style,{display:'block',position:'fixed',left:'0',top:'0',width:'794px',zIndex:'999999',background:'#fff'});
     t.setAttribute('aria-hidden','false');
-    pages.forEach(el=>{Object.assign(el.style,{display:'block',boxSizing:'border-box',width:'734px',minWidth:'734px',maxWidth:'734px',height:'1123px',minHeight:'1123px',maxHeight:'1123px',margin:'0 auto',overflow:'hidden',background:'#fff'});});
-    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-    const {jsPDF}=window.jspdf;
-    const limit=2*1024*1024;
-    let finalBlob=null, finalQuality=0, finalScale=0;
-    const attempts=[{scale:1.35,q:.76},{scale:1.2,q:.68},{scale:1.05,q:.60},{scale:.92,q:.52},{scale:.82,q:.44},{scale:.72,q:.36}];
+    pages.forEach(el=>Object.assign(el.style,{display:'block',boxSizing:'border-box',width:'734px',minWidth:'734px',maxWidth:'734px',height:'1123px',minHeight:'1123px',maxHeight:'1123px',margin:'0 auto',overflow:'hidden',background:'#fff'}));
+
+    const images=Array.from(t.querySelectorAll('img')).filter(img=>img.getAttribute('src'));
+    await Promise.all(images.map(async img=>{
+      if(img.complete&&img.naturalWidth>0)return;
+      if(typeof img.decode==='function'){try{await img.decode();return}catch(e){}}
+      await new Promise(resolve=>{const done=()=>resolve();img.addEventListener('load',done,{once:true});img.addEventListener('error',done,{once:true});setTimeout(done,8000)});
+      if(!img.complete||img.naturalWidth===0)throw new Error('Ein Foto oder Logo konnte nicht geladen werden: '+(img.alt||'Bild'));
+    }));
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+
+    const {jsPDF}=window.jspdf,limit=2*1024*1024;
+    let finalBlob=null,finalQuality=0,finalScale=0;
+    const attempts=[{scale:1.25,q:.70},{scale:1.08,q:.62},{scale:.95,q:.54},{scale:.82,q:.46},{scale:.72,q:.38},{scale:.62,q:.32},{scale:.52,q:.26}];
     for(let a=0;a<attempts.length;a++){
-      const cfg=attempts[a];
-      setButton('PDF komprimieren … '+(a+1)+'/'+attempts.length);
+      const cfg=attempts[a];setButton('PDF wird komprimiert … '+(a+1)+'/'+attempts.length);
       const pdf=new jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true});
       for(let i=0;i<pages.length;i++){
-        setButton('Seite '+(i+1)+'/'+pages.length+' wird verarbeitet …');
+        setButton('Seite '+(i+1)+'/'+pages.length+' wird erstellt …');
         const canvas=await window.html2canvas(pages[i],{scale:cfg.scale,backgroundColor:'#ffffff',useCORS:true,allowTaint:false,logging:false,width:734,height:1123,windowWidth:794,windowHeight:1123,scrollX:0,scrollY:0});
         const data=canvas.toDataURL('image/jpeg',cfg.q);
         if(i>0)pdf.addPage('a4','portrait');
         pdf.addImage(data,'JPEG',8,0,194,297,undefined,'FAST');
         canvas.width=1;canvas.height=1;
       }
-      finalBlob=pdf.output('blob'); finalQuality=cfg.q; finalScale=cfg.scale;
+      finalBlob=pdf.output('blob');finalQuality=cfg.q;finalScale=cfg.scale;
       if(finalBlob.size<=limit)break;
     }
-    // Restore app DOM before sharing/downloading.
-    pdfRestore(); pdfRestore=null;
+    restore();restore=null;
     if(!finalBlob||finalBlob.size>limit){
       const mb=(finalBlob?.size/1024/1024||0).toFixed(2);
-      alert('Die PDF konnte trotz maximaler Komprimierung nicht auf 2 MB reduziert werden ('+mb+' MB). Bitte die Anzahl der Fotos reduzieren oder die Fotos einzeln versenden.');
-      return;
+      throw new Error('Die PDF ist trotz Komprimierung noch '+mb+' MB groß. Bitte weniger Fotos verwenden.');
     }
     const safePart=value=>String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9_-]+/gi,'_').replace(/^_+|_+$/g,'').slice(0,60);
-    const customerPart=safePart(d.kunde)||'Kunde';
-    const orderPart=safePart(d.auftragsnr)||'Ohne_Auftragsnummer';
-    const fileName=customerPart+'_'+orderPart+'_Servicebericht.pdf';
+    const fileName=(safePart(d.kunde)||'Kunde')+'_'+(safePart(d.auftragsnr)||'Ohne_Auftragsnummer')+'_Servicebericht.pdf';
     const file=new File([finalBlob],fileName,{type:'application/pdf'});
     const sizeMB=(finalBlob.size/1024/1024).toFixed(2);
     if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
       await navigator.share({files:[file],title:'DACHWERK Servicebericht',text:'Servicebericht '+(d.auftragsnr||'')+' · '+sizeMB+' MB'});
     }else{
-      const url=URL.createObjectURL(finalBlob);const a=document.createElement('a');a.href=url;a.download=fileName;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-      alert('PDF wurde erstellt und heruntergeladen ('+sizeMB+' MB). Du kannst sie jetzt teilen oder drucken.');
+      const url=URL.createObjectURL(finalBlob),a=document.createElement('a');a.href=url;a.download=fileName;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+      alert('PDF wurde erstellt ('+sizeMB+' MB) und heruntergeladen.');
     }
     console.info('DACHWERK PDF erstellt:',{size:finalBlob.size,quality:finalQuality,scale:finalScale,pages:pages.length});
   }catch(err){
-    if(pdfRestore){try{pdfRestore()}catch(restoreErr){console.warn('PDF-Ansicht konnte nicht vollständig zurückgesetzt werden',restoreErr)}}
-    // iOS Safari rejects navigator.share() with AbortError when the user closes
-    // the share sheet. The PDF was already created; this is not a PDF failure.
-    if(err?.name==='AbortError'){
-      console.info('DACHWERK: Teilen vom Benutzer abgebrochen; PDF wurde erstellt, aber nicht geteilt.');
-    }else{
-      console.error('PDF-Erstellung fehlgeschlagen',err);
-      alert('PDF konnte nicht erstellt werden: '+(err?.message||'Unbekannter Fehler')+'\nBitte erneut versuchen.');
-    }
+    if(restore){try{restore()}catch(restoreErr){console.warn('PDF-Ansicht konnte nicht zurückgesetzt werden',restoreErr)}}
+    if(err?.name==='AbortError')console.info('DACHWERK: Teilen vom Benutzer abgebrochen.');
+    else{console.error('PDF-Erstellung fehlgeschlagen',err);alert('PDF konnte nicht erstellt werden: '+(err?.message||'Unbekannter Fehler')+'\\nBitte erneut versuchen.')}
   }finally{setButton('PDF erstellen und senden',false)}
 }
-
 async function createBackup(){
   if(!isCloudUser()){alert('Bitte zuerst anmelden und auf die Benutzerfreigabe warten. Für ein vollständiges Backup muss Dachwerk mit Supabase verbunden sein.');return}
   if(typeof JSZip==='undefined'){alert('Die ZIP-Bibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen und erneut versuchen.');return}
