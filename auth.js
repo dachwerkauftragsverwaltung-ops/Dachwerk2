@@ -4,13 +4,13 @@
  const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
  window.dachwerkSupabase=client;
  const $=id=>document.getElementById(id);
- let registerMode=false, currentUser=null, currentProfile=null, successTransition=false, presenceChannel=null, onlineUsers={};
+ let registerMode=false, currentUser=null, currentProfile=null, successTransition=false, presenceChannel=null, onlineUsers={};let locationWatchId=null,locationHeartbeat=null,locationOptIn=false;
  function message(t){$('authMessage').textContent=t||''}
  async function showApp(user,profile){
    if(successTransition) return;
    if(currentUser && currentUser.id===user.id && !$('appShell').hidden) return;
    if(!$('loginScreen').hidden && !successTransition){successTransition=true;const burst=$('loginBurst');if(burst){burst.classList.remove('show');void burst.offsetWidth;burst.classList.add('show');await new Promise(resolve=>setTimeout(resolve,900));burst.classList.remove('show');}}
-   currentUser=user;currentProfile=profile;window.dachwerkUser=user;window.dachwerkProfile=profile;startPresence(user,profile);
+   currentUser=user;currentProfile=profile;window.dachwerkUser=user;window.dachwerkProfile=profile;startPresence(user,profile);startLiveLocation(user);
    if(window.initDachwerkCloud) await window.initDachwerkCloud();
    document.body.classList.add('authenticated');
    $('loginScreen').hidden=true;$('appShell').hidden=false;
@@ -48,7 +48,7 @@
    $('authPassword').autocomplete=registerMode?'new-password':'current-password';
    message(registerMode?'Erstelle ein Konto. Nach der Registrierung muss ein Administrator deinen Zugang freigeben.':'');
  });
- window.signOutDachwerk=async()=>{if(presenceChannel){await presenceChannel.untrack();await client.removeChannel(presenceChannel);presenceChannel=null}onlineUsers={};await client.auth.signOut();currentUser=null;successTransition=false;currentProfile=null;window.dachwerkUser=null;window.dachwerkProfile=null;document.body.classList.remove('authenticated');$('appShell').hidden=true;$('loginScreen').hidden=false;message('Du wurdest abgemeldet.')};
+ window.signOutDachwerk=async()=>{stopLiveLocation(true);if(presenceChannel){await presenceChannel.untrack();await client.removeChannel(presenceChannel);presenceChannel=null}onlineUsers={};await client.auth.signOut();currentUser=null;successTransition=false;currentProfile=null;window.dachwerkUser=null;window.dachwerkProfile=null;document.body.classList.remove('authenticated');$('appShell').hidden=true;$('loginScreen').hidden=false;message('Du wurdest abgemeldet.')};
  async function invokeWithFreshSession(functionName,body){
    let {data:{session},error}=await client.auth.getSession();
    if(error) return {data:null,error};
@@ -89,6 +89,8 @@
      row.append(actions);box.append(row);
    });
  }
+ function stopLiveLocation(remove=false){if(locationWatchId!==null&&navigator.geolocation){navigator.geolocation.clearWatch(locationWatchId);locationWatchId=null}if(locationHeartbeat){clearInterval(locationHeartbeat);locationHeartbeat=null}if(remove&&currentUser){client.from('dachwerk_live_locations').delete().eq('user_id',currentUser.id).then(({error})=>{if(error)console.warn('Standort konnte nicht entfernt werden',error)})}}
+ function startLiveLocation(user){stopLiveLocation(false);locationOptIn=true;if(!navigator.geolocation){console.warn('Standort wird von diesem Gerät nicht unterstützt');return}const send=pos=>{if(!locationOptIn||!currentUser||currentUser.id!==user.id)return;client.from('dachwerk_live_locations').upsert({user_id:user.id,email:user.email,latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy,updated_at:new Date().toISOString()},{onConflict:'user_id'}).then(({error})=>{if(error)console.warn('Live-Standort konnte nicht übertragen werden',error)})};locationWatchId=navigator.geolocation.watchPosition(send,err=>{console.warn('Standortfreigabe nicht verfügbar',err.message);locationOptIn=false;stopLiveLocation(false)},{enableHighAccuracy:true,maximumAge:15000,timeout:20000});locationHeartbeat=setInterval(()=>{if(!locationOptIn)return;navigator.geolocation.getCurrentPosition(send,()=>{}, {enableHighAccuracy:true,maximumAge:15000,timeout:15000})},45000)}
  function startPresence(user,profile){
    if(presenceChannel){client.removeChannel(presenceChannel);presenceChannel=null}
    presenceChannel=client.channel('dachwerk-online-users',{config:{presence:{key:user.id}}});
