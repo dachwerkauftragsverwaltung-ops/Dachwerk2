@@ -72,7 +72,7 @@
      const name=document.createElement('strong');name.textContent=u.email||'E-Mail unbekannt';
      const status=document.createElement('span');status.className='admin-user-status '+(onlineUsers[u.id]?'is-online':'is-offline');status.textContent=onlineUsers[u.id]?'● Aktuell angemeldet':'○ Offline';
      title.append(name,status);
-     const meta=document.createElement('small');meta.textContent=(u.is_admin?'Administrator · ':'')+(u.approved?'Freigegeben':'Wartet auf Freigabe')+' · Registriert: '+(u.created_at?new Date(u.created_at).toLocaleDateString('de-DE'):'unbekannt')+' · Zuletzt angemeldet: '+(u.last_sign_in_at?new Date(u.last_sign_in_at).toLocaleString('de-DE'):'Noch keine Anmeldung');
+     const meta=document.createElement('small');meta.textContent=(u.is_admin?'Administrator · ':'Stufe '+(u.permission_level??1)+' · ')+(u.approved?'Freigegeben':'Wartet auf Freigabe')+' · Registriert: '+(u.created_at?new Date(u.created_at).toLocaleDateString('de-DE'):'unbekannt')+' · Zuletzt angemeldet: '+(u.last_sign_in_at?new Date(u.last_sign_in_at).toLocaleString('de-DE'):'Noch keine Anmeldung');
      info.append(title,meta);row.append(info);
      const actions=document.createElement('div');actions.className='admin-user-actions';
      if(!u.approved){
