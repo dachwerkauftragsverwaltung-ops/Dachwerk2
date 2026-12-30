@@ -86,7 +86,8 @@
      }else{
        const self=document.createElement('small');self.textContent='Dein Administratorkonto';actions.append(self);
      }
-     row.append(actions);box.append(row);
+     if(u.approved && !u.is_admin && u.id!==currentUser?.id){const wrap=document.createElement('label');wrap.className='admin-level-control';wrap.textContent='Berechtigungsstufe ';const select=document.createElement('select');select.setAttribute('aria-label','Berechtigungsstufe');[['0','0 – Eigene Aufträge'],['1','1 – Aufträge & Material ansehen'],['2','2 – Aufträge bearbeiten/zuweisen'],['3','3 – Materialverwaltung & Löschen'],['4','4 – Erweiterte Rechte']].forEach(([v,t])=>{const op=document.createElement('option');op.value=v;op.textContent=t;select.append(op)});select.value=String(u.permission_level??1);select.onchange=async()=>{const previous=String(u.permission_level??1);select.disabled=true;const {data:result,error}=await invokeWithFreshSession('dachwerk-manage-users',{action:'set_permission',userId:u.id,permissionLevel:Number(select.value)});if(error||!result?.success){select.value=previous;$('pendingMessage').textContent='Berechtigungsstufe konnte nicht gespeichert werden: '+(result?.error||error?.message||'Unbekannter Fehler')}else{u.permission_level=Number(select.value);$('pendingMessage').textContent='Berechtigungsstufe für '+u.email+' gespeichert.'}select.disabled=false};actions.append(wrap);wrap.append(select)}
+      row.append(actions);box.append(row);
    });
  }
  function stopLiveLocation(remove=false){if(locationWatchId!==null&&navigator.geolocation){navigator.geolocation.clearWatch(locationWatchId);locationWatchId=null}if(locationHeartbeat){clearInterval(locationHeartbeat);locationHeartbeat=null}if(remove&&currentUser){client.from('dachwerk_live_locations').delete().eq('user_id',currentUser.id).then(({error})=>{if(error)console.warn('Standort konnte nicht entfernt werden',error)})}}
