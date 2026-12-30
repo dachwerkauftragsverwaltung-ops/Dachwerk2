@@ -1044,3 +1044,13 @@ body:not(.authenticated)>header,body:not(.authenticated)>.appnav,body:not(.authe
 .admin-user-actions .danger{background:#fff;color:#a52a2a;border:1px solid #e6bcbc}
 .admin-user-actions .primary{border:1px solid #18864d}
 @media(max-width:600px){.admin-user-row{align-items:flex-start}.admin-user-actions{width:100%;justify-content:flex-end}.admin-user-info{min-width:100%}}
+
+/* Admin: Mitarbeiterkonto direkt anlegen */
+.admin-create-user{margin:18px 0 22px;padding:18px;border:1px solid var(--border,#d6dce2);border-radius:13px;background:var(--surface,#f7f9f8)}
+.admin-create-user h3{margin:0 0 14px;font-size:1.05rem}
+.admin-create-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.admin-create-grid label{display:flex;flex-direction:column;gap:7px;font-weight:650;font-size:.9rem}
+.admin-create-grid input{width:100%;min-width:0;box-sizing:border-box;padding:12px;border:1px solid var(--border,#d6dce2);border-radius:9px;background:#fff;font:inherit}
+.admin-create-user>button{margin-top:8px}
+.admin-user-divider{height:1px;background:var(--border,#d6dce2);margin:18px 0}
+@media(max-width:600px){.admin-create-grid{grid-template-columns:1fr}.admin-create-user{padding:14px}}
