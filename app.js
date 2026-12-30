@@ -383,6 +383,9 @@ window.addEventListener('load',()=>{canvasSetup('sigKunde');canvasSetup('sigFirm
 
 /* Tagesplan: responsive map view. Orders remain in Supabase; visibility preferences are device-local. */
 let tagesplanMap=null,tagesplanMarkers=[],tagesplanRouteLine=null,tagesplanLocations=[],tagesplanSelected=[];
+let tagesplanEmployeeMarkers=new Map(),tagesplanEmployeeTimer=null;
+async function refreshTagesplanEmployeeLocations(){if(!window.dachwerkProfile?.is_admin||!sb()||!tagesplanMap)return;const {data,error}=await sb().from('dachwerk_live_locations').select('user_id,email,latitude,longitude,accuracy,updated_at');if(error){console.warn('Live-Standorte konnten nicht geladen werden',error);return}const active=new Set();(data||[]).forEach(p=>{if(Date.now()-new Date(p.updated_at).getTime()>180000)return;active.add(p.user_id);let marker=tagesplanEmployeeMarkers.get(p.user_id);const icon=L.divIcon({className:'dw-live-location-icon',html:'<span></span>',iconSize:[18,18],iconAnchor:[9,9]});if(!marker){marker=L.marker([p.latitude,p.longitude],{icon,zIndexOffset:1000}).addTo(tagesplanMap);tagesplanEmployeeMarkers.set(p.user_id,marker)}else marker.setLatLng([p.latitude,p.longitude]);marker.bindPopup('<b style="color:#d92332">'+escapeTagesplan(p.email)+'</b><br>Live-Standort<br>Aktualisiert: '+new Date(p.updated_at).toLocaleTimeString('de-DE'))});for(const [id,m] of tagesplanEmployeeMarkers){if(!active.has(id)){tagesplanMap.removeLayer(m);tagesplanEmployeeMarkers.delete(id)}}}
+function startTagesplanEmployeeRefresh(){if(tagesplanEmployeeTimer)clearInterval(tagesplanEmployeeTimer);refreshTagesplanEmployeeLocations();tagesplanEmployeeTimer=setInterval(refreshTagesplanEmployeeLocations,30000)}
 const TAGESPLAN_GEO_KEY='dw_tagesplan_geocodes_v2',TAGESPLAN_HIDDEN_KEY='dw_tagesplan_hidden_orders_v1';
 function tagesplanHidden(){try{return JSON.parse(localStorage.getItem(TAGESPLAN_HIDDEN_KEY)||'[]')}catch{return []}}
 function saveTagesplanHidden(ids){try{localStorage.setItem(TAGESPLAN_HIDDEN_KEY,JSON.stringify(ids))}catch(e){console.warn('Sichtbarkeit konnte nicht gespeichert werden',e)}}
@@ -399,7 +402,7 @@ function initTagesplan(){
   }catch(e){console.error('Tagesplan-Karte konnte nicht initialisiert werden',e);if(msg)msg.textContent='Karte konnte nicht gestartet werden: '+(e.message||'unbekannter Fehler');return}
  }
  const refreshSize=()=>{if(tagesplanMap){tagesplanMap.invalidateSize({pan:false});if(tagesplanMarkers.length){try{const visible=tagesplanLocations.filter(x=>x.marker&&tagesplanMap.hasLayer(x.marker));if(visible.length)tagesplanMap.fitBounds(L.featureGroup(visible.map(x=>x.marker)).getBounds().pad(.12),{maxZoom:13})}catch(e){}}}};
- requestAnimationFrame(refreshSize);setTimeout(refreshSize,250);setTimeout(refreshSize,800);renderTagesplanStops();
+ requestAnimationFrame(refreshSize);setTimeout(refreshSize,250);setTimeout(refreshSize,800);renderTagesplanStops();if(window.dachwerkProfile?.is_admin)startTagesplanEmployeeRefresh();
 }
 function tagesplanAddress(o){return String(o.objekt||'').trim()}
 function tagesplanOrderLabel(o){return (o.auftragsnr||'Auftrag')+' · '+(o.kunde||'Ohne Auftraggeber')}
