@@ -4,13 +4,13 @@
  const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
  window.dachwerkSupabase=client;
  const $=id=>document.getElementById(id);
- let registerMode=false, currentUser=null, currentProfile=null, successTransition=false;
+ let registerMode=false, currentUser=null, currentProfile=null, successTransition=false, presenceChannel=null, onlineUsers={};
  function message(t){$('authMessage').textContent=t||''}
  async function showApp(user,profile){
    if(successTransition) return;
    if(currentUser && currentUser.id===user.id && !$('appShell').hidden) return;
    if(!$('loginScreen').hidden && !successTransition){successTransition=true;const burst=$('loginBurst');if(burst){burst.classList.remove('show');void burst.offsetWidth;burst.classList.add('show');await new Promise(resolve=>setTimeout(resolve,900));burst.classList.remove('show');}}
-   currentUser=user;currentProfile=profile;window.dachwerkUser=user;window.dachwerkProfile=profile;
+   currentUser=user;currentProfile=profile;window.dachwerkUser=user;window.dachwerkProfile=profile;startPresence(user,profile);
    if(window.initDachwerkCloud) await window.initDachwerkCloud();
    document.body.classList.add('authenticated');
    $('loginScreen').hidden=true;$('appShell').hidden=false;
@@ -48,15 +48,48 @@
    $('authPassword').autocomplete=registerMode?'new-password':'current-password';
    message(registerMode?'Erstelle ein Konto. Nach der Registrierung muss ein Administrator deinen Zugang freigeben.':'');
  });
- window.signOutDachwerk=async()=>{await client.auth.signOut();currentUser=null;successTransition=false;currentProfile=null;window.dachwerkUser=null;window.dachwerkProfile=null;document.body.classList.remove('authenticated');$('appShell').hidden=true;$('loginScreen').hidden=false;message('Du wurdest abgemeldet.')};
+ window.signOutDachwerk=async()=>{if(presenceChannel){await presenceChannel.untrack();await client.removeChannel(presenceChannel);presenceChannel=null}onlineUsers={};await client.auth.signOut();currentUser=null;successTransition=false;currentProfile=null;window.dachwerkUser=null;window.dachwerkProfile=null;document.body.classList.remove('authenticated');$('appShell').hidden=true;$('loginScreen').hidden=false;message('Du wurdest abgemeldet.')};
+ function renderAdminUsers(users){
+   const box=$('pendingUsers');box.innerHTML='';
+   const onlineCount=users.filter(u=>onlineUsers[u.id]).length;
+   $('pendingMessage').textContent=users.length+' Benutzer · '+onlineCount+' aktuell online';
+   if(!users.length){$('pendingMessage').textContent='Noch keine Benutzerkonten vorhanden.';return}
+   users.forEach(u=>{
+     const row=document.createElement('div');row.className='pending-user admin-user-row';
+     const info=document.createElement('div');info.className='admin-user-info';
+     const title=document.createElement('div');title.className='admin-user-title';
+     const name=document.createElement('strong');name.textContent=u.email||'E-Mail unbekannt';
+     const status=document.createElement('span');status.className='admin-user-status '+(onlineUsers[u.id]?'is-online':'is-offline');status.textContent=onlineUsers[u.id]?'● Aktuell angemeldet':'○ Offline';
+     title.append(name,status);
+     const meta=document.createElement('small');meta.textContent=(u.is_admin?'Administrator · ':'')+(u.approved?'Freigegeben':'Wartet auf Freigabe')+' · Registriert: '+(u.created_at?new Date(u.created_at).toLocaleDateString('de-DE'):'unbekannt');
+     info.append(title,meta);row.append(info);
+     const actions=document.createElement('div');actions.className='admin-user-actions';
+     if(!u.approved){
+       const approve=document.createElement('button');approve.className='primary';approve.textContent='Freigeben';
+       approve.onclick=async()=>{approve.disabled=true;approve.textContent='Wird freigegeben …';const {data:result,error}=await client.functions.invoke('dachwerk-approve-user',{body:{userId:u.id}});if(error||!result?.success){approve.disabled=false;approve.textContent='Freigeben';$('pendingMessage').textContent='Freigabe fehlgeschlagen: '+(result?.error||error?.message||'Unbekannter Fehler');return}await loadPendingUsers()};
+       actions.append(approve);
+     }else if(u.id!==currentUser?.id){
+       const revoke=document.createElement('button');revoke.className='danger';revoke.textContent='Zugang sperren';
+       revoke.onclick=async()=>{if(!confirm('Den Zugang von '+(u.email||'diesem Benutzer')+' wirklich sperren? Das Konto bleibt in Supabase erhalten, kann sich aber nach der Sperre nicht mehr anmelden.'))return;revoke.disabled=true;revoke.textContent='Wird gesperrt …';const {error}=await client.from('profiles').update({approved:false}).eq('id',u.id);if(error){revoke.disabled=false;revoke.textContent='Zugang sperren';$('pendingMessage').textContent='Sperren fehlgeschlagen: '+error.message;return}await loadPendingUsers()};
+       actions.append(revoke);
+     }else{
+       const self=document.createElement('small');self.textContent='Dein Administratorkonto';actions.append(self);
+     }
+     row.append(actions);box.append(row);
+   });
+ }
+ function startPresence(user,profile){
+   if(presenceChannel){client.removeChannel(presenceChannel);presenceChannel=null}
+   presenceChannel=client.channel('dachwerk-online-users',{config:{presence:{key:user.id}}});
+   presenceChannel.on('presence',{event:'sync'},()=>{onlineUsers={};const state=presenceChannel.presenceState();Object.keys(state).forEach(id=>{const entries=state[id]||[];if(entries.length){onlineUsers[id]=entries[0]?.email||true}});if(currentProfile?.is_admin&&$('view-freigaben')&&!$('view-freigaben').hidden)loadPendingUsers()});
+   presenceChannel.subscribe(async status=>{if(status==='SUBSCRIBED'){await presenceChannel.track({user_id:user.id,email:user.email,online_at:new Date().toISOString()})}});
+ }
  window.loadPendingUsers=async()=>{
-   if(!currentProfile?.is_admin){$('pendingMessage').textContent='Nur Administratoren können Benutzer freigeben.';return}
-   $('pendingMessage').textContent='Lade offene Freigaben …';$('pendingUsers').innerHTML='';
-   const {data,error}=await client.from('profiles').select('id,email,created_at').eq('approved',false).order('created_at',{ascending:true});
-   if(error){$('pendingMessage').textContent='Benutzerliste konnte nicht geladen werden. Die Admin-Leserechte für profiles müssen noch per SQL ergänzt werden. ('+error.message+')';return}
-   if(!data.length){$('pendingMessage').textContent='Keine offenen Benutzerfreigaben.';return}
-   $('pendingMessage').textContent=data.length+' offene Freigabe(n)';
-   data.forEach(u=>{const row=document.createElement('div');row.className='pending-user';const info=document.createElement('div');info.innerHTML='<strong></strong><br><small></small>';info.querySelector('strong').textContent=u.email||'E-Mail unbekannt';info.querySelector('small').textContent='Registriert: '+new Date(u.created_at).toLocaleString('de-DE');const b=document.createElement('button');b.textContent='Freigeben';b.onclick=async()=>{b.disabled=true;b.textContent='Wird freigegeben …';const {data:result,error}=await client.functions.invoke('dachwerk-approve-user',{body:{userId:u.id}});if(error||!result?.success){b.disabled=false;b.textContent='Freigeben';$('pendingMessage').textContent='Freigabe fehlgeschlagen: '+(result?.error||error?.message||'Unbekannter Fehler');return}row.remove();$('pendingMessage').textContent='Benutzer wurde freigegeben.';};row.append(info,b);$('pendingUsers').append(row)});
+   if(!currentProfile?.is_admin){$('pendingMessage').textContent='Nur Administratoren können Benutzer verwalten.';return}
+   $('pendingMessage').textContent='Lade Benutzer …';$('pendingUsers').innerHTML='';
+   const {data,error}=await client.from('profiles').select('id,email,approved,is_admin,created_at').order('created_at',{ascending:true});
+   if(error){$('pendingMessage').textContent='Benutzerliste konnte nicht geladen werden. Admin-Leserechte für profiles prüfen. ('+error.message+')';return}
+   renderAdminUsers(data||[]);
  };
  client.auth.onAuthStateChange((_event,session)=>{if(session?.user)checkUser(session.user);else{document.body.classList.remove('authenticated');$('loginScreen').hidden=false;$('appShell').hidden=true}});
  client.auth.getSession().then(({data})=>checkUser(data.session?.user||null));
