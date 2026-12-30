@@ -87,10 +87,24 @@
  window.loadPendingUsers=async()=>{
    if(!currentProfile?.is_admin){$('pendingMessage').textContent='Nur Administratoren können Benutzer verwalten.';return}
    $('pendingMessage').textContent='Lade Benutzer …';$('pendingUsers').innerHTML='';
-   const {data,error}=await client.from('profiles').select('id,email,approved,is_admin,created_at').order('created_at',{ascending:true});
-   if(error){$('pendingMessage').textContent='Benutzerliste konnte nicht geladen werden. Admin-Leserechte für profiles prüfen. ('+error.message+')';return}
-   renderAdminUsers(data||[]);
+   const {data,error}=await client.functions.invoke('dachwerk-manage-users',{body:{action:'list'}});
+   if(error||!data?.success){$('pendingMessage').textContent='Benutzerliste konnte nicht geladen werden: '+(data?.error||error?.message||'Unbekannter Fehler');return}
+   renderAdminUsers(data.users||[]);
  };
+ const createUserForm=$('adminCreateUserForm');
+ if(createUserForm) createUserForm.addEventListener('submit',async e=>{
+   e.preventDefault();
+   const email=$('adminNewUserEmail').value.trim(),password=$('adminNewUserPassword').value,button=$('adminCreateUserButton');
+   button.disabled=true;button.textContent='Konto wird angelegt …';
+   try{
+     const {data,error}=await client.functions.invoke('dachwerk-manage-users',{body:{action:'create',email,password}});
+     if(error||!data?.success) throw new Error(data?.error||error?.message||'Unbekannter Fehler');
+     createUserForm.reset();
+     $('adminCreateUserMessage').textContent='Konto für '+email+' wurde erstellt und direkt freigegeben.';
+     await loadPendingUsers();
+   }catch(err){$('adminCreateUserMessage').textContent='Konto konnte nicht erstellt werden: '+err.message}
+   finally{button.disabled=false;button.textContent='＋ Konto anlegen'}
+ });
  client.auth.onAuthStateChange((_event,session)=>{if(session?.user)checkUser(session.user);else{document.body.classList.remove('authenticated');$('loginScreen').hidden=false;$('appShell').hidden=true}});
  client.auth.getSession().then(({data})=>checkUser(data.session?.user||null));
 })();
