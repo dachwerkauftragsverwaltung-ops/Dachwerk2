@@ -49,6 +49,17 @@
    message(registerMode?'Erstelle ein Konto. Nach der Registrierung muss ein Administrator deinen Zugang freigeben.':'');
  });
  window.signOutDachwerk=async()=>{if(presenceChannel){await presenceChannel.untrack();await client.removeChannel(presenceChannel);presenceChannel=null}onlineUsers={};await client.auth.signOut();currentUser=null;successTransition=false;currentProfile=null;window.dachwerkUser=null;window.dachwerkProfile=null;document.body.classList.remove('authenticated');$('appShell').hidden=true;$('loginScreen').hidden=false;message('Du wurdest abgemeldet.')};
+ async function invokeWithFreshSession(functionName,body){
+   let {data:{session},error}=await client.auth.getSession();
+   if(error) return {data:null,error};
+   if(!session) return {data:null,error:new Error('Keine aktive Anmeldung. Bitte abmelden und erneut anmelden.')};
+   if(session.expires_at && session.expires_at*1000<Date.now()+60000){
+     const refreshed=await client.auth.refreshSession();
+     if(refreshed.error||!refreshed.data?.session) return {data:null,error:refreshed.error||new Error('Anmeldesitzung konnte nicht erneuert werden. Bitte erneut anmelden.')};
+     session=refreshed.data.session;
+   }
+   return client.functions.invoke(functionName,{body,headers:{Authorization:'Bearer '+session.access_token}});
+ }
  function renderAdminUsers(users){
    const box=$('pendingUsers');box.innerHTML='';
    const onlineCount=users.filter(u=>onlineUsers[u.id]).length;
@@ -66,11 +77,11 @@
      const actions=document.createElement('div');actions.className='admin-user-actions';
      if(!u.approved){
        const approve=document.createElement('button');approve.className='primary';approve.textContent='Freigeben';
-       approve.onclick=async()=>{approve.disabled=true;approve.textContent='Wird freigegeben …';const {data:result,error}=await client.functions.invoke('dachwerk-approve-user',{body:{userId:u.id}});if(error||!result?.success){approve.disabled=false;approve.textContent='Freigeben';$('pendingMessage').textContent='Freigabe fehlgeschlagen: '+(result?.error||error?.message||'Unbekannter Fehler');return}await loadPendingUsers()};
+       approve.onclick=async()=>{approve.disabled=true;approve.textContent='Wird freigegeben …';const {data:result,error}=await invokeWithFreshSession('dachwerk-approve-user',{userId:u.id});if(error||!result?.success){approve.disabled=false;approve.textContent='Freigeben';$('pendingMessage').textContent='Freigabe fehlgeschlagen: '+(result?.error||error?.message||'Unbekannter Fehler');return}await loadPendingUsers()};
        actions.append(approve);
      }else if(u.id!==currentUser?.id){
        const remove=document.createElement('button');remove.className='danger';remove.textContent='Konto löschen';
-       remove.onclick=async()=>{if(!confirm('Das Konto '+(u.email||'dieses Benutzers')+' dauerhaft löschen? Der Benutzer kann sich danach nicht mehr anmelden. Dieser Vorgang kann nicht rückgängig gemacht werden.'))return;remove.disabled=true;remove.textContent='Wird gelöscht …';const {data:result,error}=await client.functions.invoke('dachwerk-manage-users',{body:{action:'delete',userId:u.id}});if(error||!result?.success){remove.disabled=false;remove.textContent='Konto löschen';$('pendingMessage').textContent='Löschen fehlgeschlagen: '+(result?.error||error?.message||'Unbekannter Fehler');return}await loadPendingUsers()};
+       remove.onclick=async()=>{if(!confirm('Das Konto '+(u.email||'dieses Benutzers')+' dauerhaft löschen? Der Benutzer kann sich danach nicht mehr anmelden. Dieser Vorgang kann nicht rückgängig gemacht werden.'))return;remove.disabled=true;remove.textContent='Wird gelöscht …';const {data:result,error}=await invokeWithFreshSession('dachwerk-manage-users',{action:'delete',userId:u.id});if(error||!result?.success){remove.disabled=false;remove.textContent='Konto löschen';$('pendingMessage').textContent='Löschen fehlgeschlagen: '+(result?.error||error?.message||'Unbekannter Fehler');return}await loadPendingUsers()};
        actions.append(remove);
      }else{
        const self=document.createElement('small');self.textContent='Dein Administratorkonto';actions.append(self);
@@ -87,7 +98,7 @@
  window.loadPendingUsers=async()=>{
    if(!currentProfile?.is_admin){$('pendingMessage').textContent='Nur Administratoren können Benutzer verwalten.';return}
    $('pendingMessage').textContent='Lade Benutzer …';$('pendingUsers').innerHTML='';
-   const {data,error}=await client.functions.invoke('dachwerk-manage-users',{body:{action:'list'}});
+   const {data,error}=await invokeWithFreshSession('dachwerk-manage-users',{action:'list'});
    if(error||!data?.success){$('pendingMessage').textContent='Benutzerliste konnte nicht geladen werden: '+(data?.error||error?.message||'Unbekannter Fehler');return}
    renderAdminUsers(data.users||[]);
  };
@@ -97,7 +108,7 @@
    const email=$('adminNewUserEmail').value.trim(),password=$('adminNewUserPassword').value,button=$('adminCreateUserButton');
    button.disabled=true;button.textContent='Konto wird angelegt …';
    try{
-     const {data,error}=await client.functions.invoke('dachwerk-manage-users',{body:{action:'create',email,password}});
+     const {data,error}=await invokeWithFreshSession('dachwerk-manage-users',{action:'create',email,password});
      if(error||!data?.success) throw new Error(data?.error||error?.message||'Unbekannter Fehler');
      createUserForm.reset();
      $('adminCreateUserMessage').textContent='Konto für '+email+' wurde erstellt und direkt freigegeben.';
