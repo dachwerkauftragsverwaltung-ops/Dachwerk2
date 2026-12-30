@@ -61,7 +61,7 @@
      const name=document.createElement('strong');name.textContent=u.email||'E-Mail unbekannt';
      const status=document.createElement('span');status.className='admin-user-status '+(onlineUsers[u.id]?'is-online':'is-offline');status.textContent=onlineUsers[u.id]?'● Aktuell angemeldet':'○ Offline';
      title.append(name,status);
-     const meta=document.createElement('small');meta.textContent=(u.is_admin?'Administrator · ':'')+(u.approved?'Freigegeben':'Wartet auf Freigabe')+' · Registriert: '+(u.created_at?new Date(u.created_at).toLocaleDateString('de-DE'):'unbekannt');
+     const meta=document.createElement('small');meta.textContent=(u.is_admin?'Administrator · ':'')+(u.approved?'Freigegeben':'Wartet auf Freigabe')+' · Registriert: '+(u.created_at?new Date(u.created_at).toLocaleDateString('de-DE'):'unbekannt')+' · Zuletzt angemeldet: '+(u.last_sign_in_at?new Date(u.last_sign_in_at).toLocaleString('de-DE'):'Noch keine Anmeldung');
      info.append(title,meta);row.append(info);
      const actions=document.createElement('div');actions.className='admin-user-actions';
      if(!u.approved){
@@ -69,9 +69,9 @@
        approve.onclick=async()=>{approve.disabled=true;approve.textContent='Wird freigegeben …';const {data:result,error}=await client.functions.invoke('dachwerk-approve-user',{body:{userId:u.id}});if(error||!result?.success){approve.disabled=false;approve.textContent='Freigeben';$('pendingMessage').textContent='Freigabe fehlgeschlagen: '+(result?.error||error?.message||'Unbekannter Fehler');return}await loadPendingUsers()};
        actions.append(approve);
      }else if(u.id!==currentUser?.id){
-       const revoke=document.createElement('button');revoke.className='danger';revoke.textContent='Zugang sperren';
-       revoke.onclick=async()=>{if(!confirm('Den Zugang von '+(u.email||'diesem Benutzer')+' wirklich sperren? Das Konto bleibt in Supabase erhalten, kann sich aber nach der Sperre nicht mehr anmelden.'))return;revoke.disabled=true;revoke.textContent='Wird gesperrt …';const {error}=await client.from('profiles').update({approved:false}).eq('id',u.id);if(error){revoke.disabled=false;revoke.textContent='Zugang sperren';$('pendingMessage').textContent='Sperren fehlgeschlagen: '+error.message;return}await loadPendingUsers()};
-       actions.append(revoke);
+       const remove=document.createElement('button');remove.className='danger';remove.textContent='Konto löschen';
+       remove.onclick=async()=>{if(!confirm('Das Konto '+(u.email||'dieses Benutzers')+' dauerhaft löschen? Der Benutzer kann sich danach nicht mehr anmelden. Dieser Vorgang kann nicht rückgängig gemacht werden.'))return;remove.disabled=true;remove.textContent='Wird gelöscht …';const {data:result,error}=await client.functions.invoke('dachwerk-manage-users',{body:{action:'delete',userId:u.id}});if(error||!result?.success){remove.disabled=false;remove.textContent='Konto löschen';$('pendingMessage').textContent='Löschen fehlgeschlagen: '+(result?.error||error?.message||'Unbekannter Fehler');return}await loadPendingUsers()};
+       actions.append(remove);
      }else{
        const self=document.createElement('small');self.textContent='Dein Administratorkonto';actions.append(self);
      }
