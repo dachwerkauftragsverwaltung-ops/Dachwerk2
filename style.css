@@ -1029,3 +1029,18 @@ body:not(.authenticated)>header,body:not(.authenticated)>.appnav,body:not(.authe
   body.authenticated #appShell > header .headright {font-size:8px!important;max-width:46%!important;}
   body.authenticated #appShell > nav.appnav .navbtn {padding:7px 9px!important;font-size:12px!important;}
 }
+
+/* Benutzerverwaltung */
+.admin-user-row{align-items:center;flex-wrap:wrap}
+.admin-user-info{flex:1;min-width:220px}
+.admin-user-title{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.admin-user-title strong{font-size:14px;color:#1e2522}
+.admin-user-info small{display:block;color:#66736d;margin-top:5px;font-size:12px}
+.admin-user-status{font-size:11px;font-weight:700;white-space:nowrap}
+.admin-user-status.is-online{color:#18864d}
+.admin-user-status.is-offline{color:#7b8580}
+.admin-user-actions{display:flex;align-items:center;gap:8px}
+.admin-user-actions button{border-radius:7px;padding:9px 12px;font-weight:700;cursor:pointer}
+.admin-user-actions .danger{background:#fff;color:#a52a2a;border:1px solid #e6bcbc}
+.admin-user-actions .primary{border:1px solid #18864d}
+@media(max-width:600px){.admin-user-row{align-items:flex-start}.admin-user-actions{width:100%;justify-content:flex-end}.admin-user-info{min-width:100%}}
