@@ -23,7 +23,7 @@
  }
  async function checkUser(user){
    if(!user){window.dachwerkUser=null;window.dachwerkProfile=null;document.body.classList.remove('authenticated');$('loginScreen').hidden=false;$('appShell').hidden=true;return}
-   const {data:profile,error}=await client.from('profiles').select('id,email,approved,is_admin').eq('id',user.id).maybeSingle();
+   const {data:profile,error}=await client.from('profiles').select('id,email,approved,is_admin,permission_level').eq('id',user.id).maybeSingle();
    if(error){message('Profil konnte nicht geprüft werden: '+error.message);await client.auth.signOut();return}
    if(!profile||!profile.approved){document.body.classList.remove('authenticated');$('loginScreen').hidden=false;$('appShell').hidden=true;message('Zugang wartet auf Freigabe. Bitte den Administrator kontaktieren.');return}
    message('');await showApp(user,profile);
