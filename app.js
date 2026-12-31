@@ -185,7 +185,7 @@ let activeSignatureId=null,signatureModalCanvas=null,signatureModalCtx=null,sign
 function drawSignaturePreview(id){
  const c=$(id);if(!c)return;
  const box=c.parentElement;
- c.style.pointerEvents='none';
+ c.style.pointerEvents='auto';
  c.setAttribute('role','button');c.setAttribute('tabindex','0');
  c.setAttribute('aria-label','Unterschrift '+(id==='sigKunde'?'Auftraggeber':'Dachwerk')+' groß öffnen');
  if(!c.__previewBound){
