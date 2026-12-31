@@ -19,7 +19,7 @@
    const level=profile.is_admin?4:Number(profile.permission_level??1);
    document.querySelectorAll('.appnav .navbtn[data-view]').forEach(btn=>{const view=btn.dataset.view;const allowed=view==='meineaufgaben'||(view==='auftraege'&&level>=1)||(view==='auftrag'&&level>=2)||(view==='stammdaten'&&level>=1)||( ['buero','auswertung','tagesplan'].includes(view)&&level>=4)||(view==='freigaben'&&!!profile.is_admin);btn.style.display=allowed?'':'none'});
    const backupButton=[...document.querySelectorAll('.appnav .navbtn')].find(btn=>btn.textContent.includes('Backup erstellen'));if(backupButton)backupButton.style.display=level>=4?'':'none';
-   document.querySelectorAll('#view-stammdaten .primary').forEach(btn=>btn.style.display=level>=3?'':'none');document.querySelectorAll('#view-stammdaten input').forEach(input=>input.readOnly=level<3);
+   document.querySelectorAll('#view-stammdaten .primary').forEach(btn=>btn.style.display=level>=3?'':'none');document.querySelectorAll('#view-stammdaten input').forEach(input=>input.readOnly=level<3);if(level<1&&typeof window.showView==='function')window.showView('meineaufgaben');
  }
  async function checkUser(user){
    if(!user){window.dachwerkUser=null;window.dachwerkProfile=null;document.body.classList.remove('authenticated');$('loginScreen').hidden=false;$('appShell').hidden=true;return}
