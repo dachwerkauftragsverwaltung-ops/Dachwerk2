@@ -364,30 +364,33 @@ function showPdfReadyDialog(){
   Object.assign(overlay.style,{position:'fixed',inset:'0',zIndex:'1000000',background:'rgba(0,0,0,.62)',display:'flex',alignItems:'center',justifyContent:'center',padding:'20px'});
   const panel=document.createElement('div');
   Object.assign(panel.style,{width:'min(440px,100%)',background:'#fff',color:'#17212b',borderRadius:'16px',padding:'24px',boxShadow:'0 12px 40px rgba(0,0,0,.3)',fontFamily:'Arial,sans-serif'});
-  panel.innerHTML='<h2 style="margin:0 0 10px;font-size:22px">PDF ist fertig</h2><p style="margin:0 0 8px">Der Servicebericht wurde erstellt.</p><p style="margin:0 0 20px;font-size:14px;color:#52606d"></p><button id="dachwerkPdfShareBtn" style="width:100%;padding:14px;border:0;border-radius:9px;background:#087443;color:white;font-size:17px;font-weight:700">PDF jetzt teilen</button><button id="dachwerkPdfDownloadBtn" style="width:100%;padding:12px;margin-top:9px;border:1px solid #aab4bd;border-radius:9px;background:#f4f6f7;color:#17212b;font-size:16px">PDF herunterladen</button><button id="dachwerkPdfCloseBtn" style="display:block;margin:14px auto 0;border:0;background:transparent;color:#52606d;font-size:15px">Schließen</button>';
+  panel.innerHTML='<h2 style="margin:0 0 10px;font-size:22px">PDF ist fertig</h2><p style="margin:0 0 8px">Der Servicebericht wurde erstellt.</p><p style="margin:0 0 20px;font-size:14px;color:#52606d"></p><button id="dachwerkPdfOpenBtn" style="width:100%;padding:14px;border:0;border-radius:9px;background:#087443;color:white;font-size:17px;font-weight:700">PDF öffnen / speichern</button><button id="dachwerkPdfShareBtn" style="width:100%;padding:12px;margin-top:9px;border:1px solid #aab4bd;border-radius:9px;background:#f4f6f7;color:#17212b;font-size:16px">PDF teilen</button><button id="dachwerkPdfCloseBtn" style="display:block;margin:14px auto 0;border:0;background:transparent;color:#52606d;font-size:15px">Schließen</button>';
   panel.querySelector('p:nth-of-type(2)').textContent=p.fileName+' · '+p.sizeMB+' MB';
   overlay.appendChild(panel);document.body.appendChild(overlay);
+  panel.querySelector('#dachwerkPdfOpenBtn').addEventListener('click',openPendingDachwerkPDF);
   panel.querySelector('#dachwerkPdfShareBtn').addEventListener('click',sharePendingDachwerkPDF);
-  panel.querySelector('#dachwerkPdfDownloadBtn').addEventListener('click',downloadPendingDachwerkPDF);
   panel.querySelector('#dachwerkPdfCloseBtn').addEventListener('click',()=>overlay.remove());
+}
+function openPendingDachwerkPDF(){
+  const p=window.dachwerkPendingPdf;if(!p)return;
+  if(!p.url)p.url=URL.createObjectURL(p.file);
+  const viewer=window.open(p.url,'_blank');
+  if(!viewer){
+    const a=document.createElement('a');a.href=p.url;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();
+  }
+  setTimeout(()=>{if(p.url){URL.revokeObjectURL(p.url);p.url=null}},10*60*1000);
 }
 async function sharePendingDachwerkPDF(){
   const p=window.dachwerkPendingPdf;if(!p)return;
   try{
     if(navigator.share&&navigator.canShare&&navigator.canShare({files:[p.file]})){
-      const sharing=navigator.share({files:[p.file],title:'DACHWERK Servicebericht',text:'Servicebericht '+p.orderNumber+' · '+p.sizeMB+' MB'});
-      document.getElementById('dachwerkPdfReadyDialog')?.remove();
-      await sharing;
-    }else downloadPendingDachwerkPDF();
+      await navigator.share({files:[p.file],title:'DACHWERK Servicebericht',text:'Servicebericht '+p.orderNumber+' · '+p.sizeMB+' MB'});
+    }else{
+      openPendingDachwerkPDF();
+    }
   }catch(err){
-    if(err?.name!=='AbortError')alert('Teilen nicht möglich: '+(err?.message||'Bitte PDF herunterladen.'));
+    if(err?.name!=='AbortError')alert('Teilen nicht möglich. Bitte „PDF öffnen / speichern“ verwenden.');
   }
-}
-function downloadPendingDachwerkPDF(){
-  const p=window.dachwerkPendingPdf;if(!p)return;
-  const url=URL.createObjectURL(p.file),a=document.createElement('a');a.href=url;a.download=p.fileName;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-  document.getElementById('dachwerkPdfReadyDialog')?.remove();
-  alert('PDF wurde erstellt ('+p.sizeMB+' MB) und zum Herunterladen bereitgestellt.');
 }
 async function createBackup(){
   if(!isCloudUser()){alert('Bitte zuerst anmelden und auf die Benutzerfreigabe warten. Für ein vollständiges Backup muss Dachwerk mit Supabase verbunden sein.');return}
