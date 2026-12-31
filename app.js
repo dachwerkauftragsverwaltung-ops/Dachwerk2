@@ -213,16 +213,25 @@ function openSignatureEditor(id){
 function bindLargeSignatureDrawing(){
  const c=signatureModalCanvas;if(c.__sigBound)return;c.__sigBound=true;
  const point=e=>{const r=c.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
- c.addEventListener('pointerdown',e=>{if(!activeSignatureId)return;e.preventDefault();signatureDrawing=true;c.setPointerCapture(e.pointerId);const [x,y]=point(e);signatureModalCtx.beginPath();signatureModalCtx.moveTo(x,y)});
- c.addEventListener('pointermove',e=>{if(!signatureDrawing)return;e.preventDefault();const [x,y]=point(e);signatureModalCtx.lineTo(x,y);signatureModalCtx.stroke()});
+ c.style.touchAction='none';c.style.userSelect='none';c.addEventListener('pointerdown',e=>{if(!activeSignatureId)return;e.preventDefault();e.stopPropagation();signatureDrawing=true;c.setPointerCapture(e.pointerId);const [x,y]=point(e);signatureModalCtx.beginPath();signatureModalCtx.moveTo(x,y)});
+ c.addEventListener('pointermove',e=>{if(!signatureDrawing)return;e.preventDefault();e.stopPropagation();const [x,y]=point(e);signatureModalCtx.lineTo(x,y);signatureModalCtx.stroke()});
  ['pointerup','pointercancel','lostpointercapture'].forEach(ev=>c.addEventListener(ev,()=>signatureDrawing=false));
 }
 function clearLargeSignature(){if(!signatureModalCtx||!signatureModalCanvas)return;signatureModalCtx.clearRect(0,0,signatureModalCanvas.width,signatureModalCanvas.height)}
 function cancelSignatureEditor(){const m=$('signatureModal');if(m)m.hidden=true;document.body.classList.remove('signature-modal-open');activeSignatureId=null;signatureDrawing=false}
 function saveSignatureEditor(){
  if(!activeSignatureId||!signatureModalCanvas)return;
- const target=$(activeSignatureId),src=signatureModalCanvas.toDataURL('image/png'),img=new Image();
- img.onload=()=>{const ctx=target.getContext('2d');ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,target.width,target.height);ctx.drawImage(img,0,0,target.width,target.height);target.__signatureSource=src;target.__signatureDirty=false;target.__signatureLoaded=true;ctx.setTransform(target.__dpr||1,0,0,target.__dpr||1,0,0);cancelSignatureEditor()};
+ const target=$(activeSignatureId),srcCanvas=signatureModalCanvas;
+ const w=srcCanvas.width,h=srcCanvas.height,ctx=srcCanvas.getContext('2d');
+ const pixels=ctx.getImageData(0,0,w,h).data;let minX=w,minY=h,maxX=-1,maxY=-1;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const alpha=pixels[(y*w+x)*4+3];if(alpha>12){if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y}}
+ if(maxX<0){alert('Bitte zuerst unterschreiben.');return}
+ const pad=Math.max(12,Math.round(Math.max(maxX-minX+1,maxY-minY+1)*.07));
+ minX=Math.max(0,minX-pad);minY=Math.max(0,minY-pad);maxX=Math.min(w-1,maxX+pad);maxY=Math.min(h-1,maxY+pad);
+ const crop=document.createElement('canvas');crop.width=maxX-minX+1;crop.height=maxY-minY+1;
+ crop.getContext('2d').drawImage(srcCanvas,minX,minY,crop.width,crop.height,0,0,crop.width,crop.height);
+ const src=crop.toDataURL('image/png'),img=new Image();
+ img.onload=()=>{const out=target.getContext('2d');out.setTransform(1,0,0,1,0,0);out.clearRect(0,0,target.width,target.height);const scale=Math.min((target.width*.82)/img.width,(target.height*.78)/img.height);const dw=img.width*scale,dh=img.height*scale;out.drawImage(img,(target.width-dw)/2,(target.height-dh)/2,dw,dh);target.__signatureSource=src;target.__signatureDirty=false;target.__signatureLoaded=true;cancelSignatureEditor()};
  img.src=src;
 }
 function clearSig(id){let c=$(id),ctx=c.getContext('2d');ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,c.width,c.height);ctx.setTransform(c.__dpr||1,0,0,c.__dpr||1,0,0);c.__signatureSource=null;c.__signatureDirty=false}
