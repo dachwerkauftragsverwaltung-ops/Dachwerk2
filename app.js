@@ -184,16 +184,8 @@ function voiceInput(){if(!('webkitSpeechRecognition'in window||'SpeechRecognitio
 let activeSignatureId=null,signatureModalCanvas=null,signatureModalCtx=null,signatureDrawing=false;
 function drawSignaturePreview(id){
  const c=$(id);if(!c)return;
- const box=c.parentElement;
- c.style.pointerEvents='auto';
- c.setAttribute('role','button');c.setAttribute('tabindex','0');
- c.setAttribute('aria-label','Unterschrift '+(id==='sigKunde'?'Auftraggeber':'Dachwerk')+' groß öffnen');
- if(!c.__previewBound){
-  c.__previewBound=true;
-  const open=()=>openSignatureEditor(id);
-  c.addEventListener('click',open);
-  c.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}});
- }
+ c.style.pointerEvents='none';
+ c.removeAttribute('role');c.removeAttribute('tabindex');
 }
 function canvasSetup(id){
  const c=$(id);if(!c)return;
