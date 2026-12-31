@@ -107,7 +107,7 @@
    $('pendingMessage').textContent='Lade Benutzer …';$('pendingUsers').innerHTML='';
    const {data,error}=await invokeWithFreshSession('dachwerk-manage-users',{action:'list'});
    if(error||!data?.success){$('pendingMessage').textContent='Benutzerliste konnte nicht geladen werden: '+(data?.error||error?.message||'Unbekannter Fehler');return}
-   renderAdminUsers(data.users||[]);
+   renderAdminUsers(data.users||[]);await loadManualEmployeeDirectory();
  };
  const createUserForm=$('adminCreateUserForm');
  if(createUserForm) createUserForm.addEventListener('submit',async e=>{
@@ -123,6 +123,8 @@
    }catch(err){$('adminCreateUserMessage').textContent='Konto konnte nicht erstellt werden: '+err.message}
    finally{button.disabled=false;button.textContent='＋ Konto anlegen'}
  });
+window.loadManualEmployeeDirectory=async()=>{const box=$('manualEmployeeList');if(!box)return;box.innerHTML='Lade Mitarbeiter …';const {data,error}=await client.from('dachwerk_employee_directory').select('id,name').order('name');if(error){box.textContent='Mitarbeiterliste konnte nicht geladen werden: '+error.message;return}box.innerHTML='';if(!data?.length){box.textContent='Noch keine zusätzlichen Mitarbeiter hinterlegt.';return}data.forEach(person=>{const row=document.createElement('div');row.className='manual-employee-row';const name=document.createElement('span');name.textContent=person.name;const del=document.createElement('button');del.type='button';del.textContent='× Entfernen';del.addEventListener('click',async()=>{if(!confirm(person.name+' aus der Mitarbeiterliste entfernen?'))return;del.disabled=true;const {error:removeError}=await client.from('dachwerk_employee_directory').delete().eq('id',person.id);if(removeError){del.disabled=false;$('manualEmployeeMessage').textContent='Löschen fehlgeschlagen: '+removeError.message;return}$('manualEmployeeMessage').textContent=person.name+' wurde entfernt.';await loadManualEmployeeDirectory()});row.append(name,del);box.append(row)})};
+const manualForm=$('manualEmployeeForm');if(manualForm)manualForm.addEventListener('submit',async e=>{e.preventDefault();const field=$('manualEmployeeName'),name=field.value.trim().replace(/\s+/g,' ');if(!name)return;const {error}=await client.from('dachwerk_employee_directory').insert({name});if(error){$('manualEmployeeMessage').textContent=/duplicate|unique/i.test(error.message)?'Dieser Mitarbeiter ist bereits hinterlegt.':'Speichern fehlgeschlagen: '+error.message;return}field.value='';$('manualEmployeeMessage').textContent=name+' wurde zur Mitarbeiterliste hinzugefügt.';await loadManualEmployeeDirectory()});
  client.auth.onAuthStateChange((_event,session)=>{if(session?.user)checkUser(session.user);else{document.body.classList.remove('authenticated');$('loginScreen').hidden=false;$('appShell').hidden=true}});
  client.auth.getSession().then(({data})=>checkUser(data.session?.user||null));
 })();
