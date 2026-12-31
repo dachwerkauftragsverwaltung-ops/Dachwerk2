@@ -62,7 +62,14 @@
      if(refreshed.error||!refreshed.data?.session) return {data:null,error:refreshed.error||new Error('Anmeldesitzung konnte nicht erneuert werden. Bitte erneut anmelden.')};
      session=refreshed.data.session;
    }
-   return client.functions.invoke(functionName,{body,headers:{Authorization:'Bearer '+session.access_token}});
+   let result=await client.functions.invoke(functionName,{body,headers:{Authorization:'Bearer '+session.access_token}});
+   const status=result.error?.context?.status??result.error?.status;
+   if(status===401){
+     const refreshed=await client.auth.refreshSession();
+     if(refreshed.error||!refreshed.data?.session) return {data:null,error:refreshed.error||new Error('Anmeldung abgelaufen. Bitte erneut anmelden.')};
+     result=await client.functions.invoke(functionName,{body,headers:{Authorization:'Bearer '+refreshed.data.session.access_token}});
+   }
+   return result;
  }
  function renderAdminUsers(users){
    const box=$('pendingUsers');box.innerHTML='';
