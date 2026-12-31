@@ -181,7 +181,58 @@ function scheduleCloudRefresh(){
 });
 window.initDachwerkCloud=async function(){if(cloudInitialized||!isCloudUser())return;cloudInitialized=true;loadCloudData(false);loadDachwerkTasks();if(cloudChannel)sb().removeChannel(cloudChannel);cloudChannel=sb().channel('dachwerk-live-sync').on('postgres_changes',{event:'*',schema:'public',table:'dachwerk_orders'},scheduleCloudRefresh).on('postgres_changes',{event:'*',schema:'public',table:'dachwerk_materials'},scheduleCloudRefresh).on('postgres_changes',{event:'*',schema:'public',table:'dachwerk_setup_items'},scheduleCloudRefresh).on('postgres_changes',{event:'*',schema:'public',table:'dachwerk_tasks'},()=>loadDachwerkTasks()).subscribe();};
 function voiceInput(){if(!('webkitSpeechRecognition'in window||'SpeechRecognition'in window)){alert('Spracheingabe wird von diesem Browser nicht unterstützt.');return}let R=window.SpeechRecognition||window.webkitSpeechRecognition,r=new R();r.lang='de-DE';r.interimResults=false;r.onresult=e=>{$('arbeiten').value+=($('arbeiten').value?'\n':'')+e.results[0][0].transcript};r.start()}
-function canvasSetup(id){let c=$(id),ctx=c.getContext('2d'),draw=false;function size(){const d=window.devicePixelRatio||1,w=c.clientWidth||420,h=160;const old=c.__signatureSource&&!c.__signatureDirty?c.__signatureSource:(()=>{try{return c.__signatureDirty?c.toDataURL('image/png'):null}catch(e){return null}})();c.width=Math.round(w*d);c.height=Math.round(h*d);c.__dpr=d;ctx.setTransform(d,0,0,d,0,0);ctx.lineWidth=2;ctx.strokeStyle='#174a83';ctx.lineCap='round';ctx.lineJoin='round';if(old){const img=new Image();img.onload=()=>{if(c.__signatureSource===old||c.__signatureDirty){ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);ctx.setTransform(c.__dpr||1,0,0,c.__dpr||1,0,0)}};img.src=old}}size();let pos=e=>{let r=c.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};c.addEventListener('pointerdown',e=>{draw=true;c.__signatureDirty=true;c.__signatureSource=null;c.setPointerCapture(e.pointerId);let [x,y]=pos(e);ctx.beginPath();ctx.moveTo(x,y)});c.addEventListener('pointermove',e=>{if(!draw)return;let[x,y]=pos(e);ctx.lineTo(x,y);ctx.stroke()});['pointerup','pointercancel','pointerleave'].forEach(x=>c.addEventListener(x,()=>draw=false))}
+let activeSignatureId=null,signatureModalCanvas=null,signatureModalCtx=null,signatureDrawing=false;
+function drawSignaturePreview(id){
+ const c=$(id);if(!c)return;
+ const box=c.parentElement;
+ c.style.pointerEvents='none';
+ c.setAttribute('role','button');c.setAttribute('tabindex','0');
+ c.setAttribute('aria-label','Unterschrift '+(id==='sigKunde'?'Auftraggeber':'Dachwerk')+' groß öffnen');
+ if(!c.__previewBound){
+  c.__previewBound=true;
+  const open=()=>openSignatureEditor(id);
+  c.addEventListener('click',open);
+  c.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}});
+ }
+}
+function canvasSetup(id){
+ const c=$(id);if(!c)return;
+ c.width=1200;c.height=260;
+ c.style.touchAction='manipulation';
+ drawSignaturePreview(id);
+}
+function openSignatureEditor(id){
+ activeSignatureId=id;signatureModalCanvas=$('signatureModalCanvas');
+ if(!signatureModalCanvas)return;
+ const modal=$('signatureModal');modal.hidden=false;document.body.classList.add('signature-modal-open');
+ requestAnimationFrame(()=>{
+  const rect=signatureModalCanvas.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,2);
+  signatureModalCanvas.width=Math.max(1,Math.round(rect.width*d));
+  signatureModalCanvas.height=Math.max(1,Math.round(rect.height*d));
+  signatureModalCtx=signatureModalCanvas.getContext('2d');
+  signatureModalCtx.setTransform(d,0,0,d,0,0);
+  signatureModalCtx.lineWidth=2.8;signatureModalCtx.strokeStyle='#174a83';
+  signatureModalCtx.lineCap='round';signatureModalCtx.lineJoin='round';
+  const src=sigData(id);
+  if(src){const img=new Image();img.onload=()=>{signatureModalCtx.drawImage(img,0,0,rect.width,rect.height)};img.src=src}
+  bindLargeSignatureDrawing();
+ });
+}
+function bindLargeSignatureDrawing(){
+ const c=signatureModalCanvas;if(c.__sigBound)return;c.__sigBound=true;
+ const point=e=>{const r=c.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+ c.addEventListener('pointerdown',e=>{if(!activeSignatureId)return;e.preventDefault();signatureDrawing=true;c.setPointerCapture(e.pointerId);const [x,y]=point(e);signatureModalCtx.beginPath();signatureModalCtx.moveTo(x,y)});
+ c.addEventListener('pointermove',e=>{if(!signatureDrawing)return;e.preventDefault();const [x,y]=point(e);signatureModalCtx.lineTo(x,y);signatureModalCtx.stroke()});
+ ['pointerup','pointercancel','lostpointercapture'].forEach(ev=>c.addEventListener(ev,()=>signatureDrawing=false));
+}
+function clearLargeSignature(){if(!signatureModalCtx||!signatureModalCanvas)return;signatureModalCtx.clearRect(0,0,signatureModalCanvas.width,signatureModalCanvas.height)}
+function cancelSignatureEditor(){const m=$('signatureModal');if(m)m.hidden=true;document.body.classList.remove('signature-modal-open');activeSignatureId=null;signatureDrawing=false}
+function saveSignatureEditor(){
+ if(!activeSignatureId||!signatureModalCanvas)return;
+ const target=$(activeSignatureId),src=signatureModalCanvas.toDataURL('image/png'),img=new Image();
+ img.onload=()=>{const ctx=target.getContext('2d');ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,target.width,target.height);ctx.drawImage(img,0,0,target.width,target.height);target.__signatureSource=src;target.__signatureDirty=false;target.__signatureLoaded=true;ctx.setTransform(target.__dpr||1,0,0,target.__dpr||1,0,0);cancelSignatureEditor()};
+ img.src=src;
+}
 function clearSig(id){let c=$(id),ctx=c.getContext('2d');ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,c.width,c.height);ctx.setTransform(c.__dpr||1,0,0,c.__dpr||1,0,0);c.__signatureSource=null;c.__signatureDirty=false}
 function loadSignature(id,data){const c=$(id);clearSig(id);if(!data)return;c.__signatureSource=data;c.__signatureDirty=false;const img=new Image();img.onload=()=>{if(c.__signatureSource!==data||c.__signatureDirty)return;const ctx=c.getContext('2d');ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);ctx.setTransform(c.__dpr||1,0,0,c.__dpr||1,0,0);c.__signatureLoaded=true};img.onerror=()=>{console.warn('Unterschrift konnte nicht geladen werden:',id)};img.src=data}
 function escPdf(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
