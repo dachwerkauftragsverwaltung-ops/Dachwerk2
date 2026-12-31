@@ -1,4 +1,4 @@
-const CACHE='dachwerk-live-20261231-signmodal1';
+const CACHE='dachwerk-live-20261231-signmodal2';
 self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
  const keys=await caches.keys();
