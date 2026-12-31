@@ -53,21 +53,36 @@
    message(registerMode?'Erstelle ein Konto. Nach der Registrierung muss ein Administrator deinen Zugang freigeben.':'');
  });
  window.signOutDachwerk=async()=>{stopLiveLocation(true);if(presenceChannel){await presenceChannel.untrack();await client.removeChannel(presenceChannel);presenceChannel=null}onlineUsers={};await client.auth.signOut();currentUser=null;successTransition=false;currentProfile=null;window.dachwerkUser=null;window.dachwerkProfile=null;document.body.classList.remove('authenticated');$('appShell').hidden=true;$('loginScreen').hidden=false;message('Du wurdest abgemeldet.')};
+ let refreshInFlight=null;
+ async function refreshSessionOnce(){
+   if(!refreshInFlight){
+     refreshInFlight=(async()=>{
+       const refreshed=await client.auth.refreshSession();
+       if(refreshed.error||!refreshed.data?.session){
+         const reason=refreshed.error?.message||'Refresh Token fehlt';
+         await client.auth.signOut({scope:'local'}).catch(()=>{});
+         return {session:null,error:new Error('Deine Anmeldung ist abgelaufen oder der Sitzungsschlüssel ist ungültig ('+reason+'). Bitte einmal abmelden und erneut anmelden.')};
+       }
+       return {session:refreshed.data.session,error:null};
+     })().finally(()=>{refreshInFlight=null});
+   }
+   return refreshInFlight;
+ }
  async function invokeWithFreshSession(functionName,body){
    let {data:{session},error}=await client.auth.getSession();
    if(error) return {data:null,error};
-   if(!session) return {data:null,error:new Error('Keine aktive Anmeldung. Bitte abmelden und erneut anmelden.')};
+   if(!session) return {data:null,error:new Error('Keine aktive Anmeldung. Bitte erneut anmelden.')};
    if(session.expires_at && session.expires_at*1000<Date.now()+60000){
-     const refreshed=await client.auth.refreshSession();
-     if(refreshed.error||!refreshed.data?.session) return {data:null,error:refreshed.error||new Error('Anmeldesitzung konnte nicht erneuert werden. Bitte erneut anmelden.')};
-     session=refreshed.data.session;
+     const refreshed=await refreshSessionOnce();
+     if(refreshed.error)return {data:null,error:refreshed.error};
+     session=refreshed.session;
    }
    let result=await client.functions.invoke(functionName,{body,headers:{Authorization:'Bearer '+session.access_token}});
    const status=result.error?.context?.status??result.error?.status;
    if(status===401){
-     const refreshed=await client.auth.refreshSession();
-     if(refreshed.error||!refreshed.data?.session) return {data:null,error:refreshed.error||new Error('Anmeldung abgelaufen. Bitte erneut anmelden.')};
-     result=await client.functions.invoke(functionName,{body,headers:{Authorization:'Bearer '+refreshed.data.session.access_token}});
+     const refreshed=await refreshSessionOnce();
+     if(refreshed.error)return {data:null,error:refreshed.error};
+     result=await client.functions.invoke(functionName,{body,headers:{Authorization:'Bearer '+refreshed.session.access_token}});
    }
    return result;
  }
